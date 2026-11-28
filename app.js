@@ -29,6 +29,32 @@
         const base = typeof window.SITE_ASSET_BASE === "string" ? window.SITE_ASSET_BASE : ASSET_BASE;
         return base + String(p).replace(/^\//, "").replace(/\\\//g, "/");
     }
+    /* ---------------------- Изображения, управлявани от админ панела ----------------------
+       media.php (в <head>) задава window.SHOP_MEDIA = { slots: { "logo.light": {src, alt}, … } }.
+       Без него (или без качена снимка) се ползват оригиналните пътища. */
+    function mediaSlot(key) {
+        const m = window.SHOP_MEDIA;
+        return (m && m.slots && m.slots[key]) || null;
+    }
+    function mediaSrc(key, fallback) {
+        const s = mediaSlot(key);
+        return (s && s.src) ? s.src : fallback;
+    }
+    function applyMediaSlots() {
+        document.querySelectorAll("[data-media]").forEach(el => {
+            const key = el.getAttribute("data-media");
+            const s = mediaSlot(key);
+            const wraps = document.querySelectorAll('[data-media-wrap="' + key + '"]');
+            if (s && s.src) {
+                if (el.tagName === "IMG") { el.src = asset(s.src); if (s.alt) el.alt = s.alt; }
+                wraps.forEach(w => { w.hidden = false; });
+                document.querySelectorAll('[data-media-solo="' + key + '"]').forEach(g => g.classList.remove("story-grid--solo"));
+            } else {
+                wraps.forEach(w => { w.hidden = true; });
+            }
+        });
+    }
+
     /** Видео — директен статичен URL (LiteSpeed Range); video.php остава резерв. */
     function videoAsset(p, cacheKey) {
         if (!p) return "";
@@ -176,8 +202,8 @@
         header.innerHTML = `
           <div class="container">
             <a href="index.html" class="brand" aria-label="Funshops">
-              <img class="brand-logo brand-logo--light" src="${asset("images/logo_full.png")}" alt="Funshops">
-              <img class="brand-logo brand-logo--ink" src="${asset("images/logo_full_ink.png")}" alt="" aria-hidden="true">
+              <img class="brand-logo brand-logo--light" src="${asset(mediaSrc("logo.light", "images/logo_full.png"))}" alt="Funshops">
+              <img class="brand-logo brand-logo--ink" src="${asset(mediaSrc("logo.dark", "images/logo_full_ink.png"))}" alt="" aria-hidden="true">
             </a>
             <nav class="nav-links">${links}</nav>
             <div class="nav-actions">
@@ -238,7 +264,7 @@
             <div class="footer-grid">
               <div class="footer-brand">
                 <a href="index.html" class="footer-logo" aria-label="Funshops">
-                  <img src="${asset("images/logo_full.png")}" alt="Funshops">
+                  <img src="${asset(mediaSrc("logo.light", "images/logo_full.png"))}" alt="Funshops">
                 </a>
                 <p>${tagline}</p>
               </div>
@@ -676,7 +702,7 @@
 
     /* ---------------------- Публичен API ---------------------- */
     window.Shop = {
-        asset, videoAsset, videoMime, isVideoPath, t, money, LANG, I, RES_TTL_MIN,
+        asset, mediaSrc, videoAsset, videoMime, isVideoPath, t, money, LANG, I, RES_TTL_MIN,
         getCart, getList, getSessionId,
         fetchReservations, isReservedByOther, isReservedByMe, isProductBlocked, isInCart, isCatalogHidden, productCatalogStatus,
         addToCart, removeFromCart, updateBadge, syncCartReservations,
@@ -692,12 +718,13 @@
     function setFavicon() {
         if (document.querySelector('link[rel="icon"]')) return;
         const l = document.createElement("link");
-        l.rel = "icon"; l.type = "image/png"; l.href = asset("images/logo_bottle.png");
+        l.rel = "icon"; l.href = asset(mediaSrc("logo.icon", "images/logo_bottle.png"));
         document.head.appendChild(l);
     }
 
     /* ---------------------- Init ---------------------- */
     document.addEventListener("DOMContentLoaded", () => {
+        applyMediaSlots();
         applyStaticAssets();
         sessionCleanup();
         setFavicon();

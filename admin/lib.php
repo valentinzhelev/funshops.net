@@ -257,7 +257,8 @@ function is_video_asset_path($path) {
 /** Име за ново видео — уникален файл при всяко качване (избягва кеш на 1.mp4). */
 function new_product_video_filename($ext = 'mp4') {
     $ext = strtolower(preg_replace('/[^a-z0-9]/', '', (string)$ext)) ?: 'mp4';
-    return 'v' . time() . '.' . $ext;
+    /* милисекунди + случайна цифра — няколко видеа в едно качване не се презаписват */
+    return 'v' . (int)round(microtime(true) * 1000) . mt_rand(0, 9) . '.' . $ext;
 }
 
 /** Валидира път до видео на продукт (images/products|packages/NN/1.ext или v123.mp4). */
@@ -941,8 +942,8 @@ function default_uvod_html() {
     $j = read_json(UVOD_FILE, null);
     if (is_array($j) && !empty($j['content'])) return $j['content'];
     return <<<'HTML'
-<p class="lead-line reveal"><strong>Здравейте!</strong></p>
-<p class="reveal">Изработвам подаръчни бутилки с български фолклорен мотив.</p>
+<p class="lead-line reveal"><strong>Добре дошли във Funshops!</strong></p>
+<p class="reveal">Изработваме ръчно декоративни бутилки с дървени фигурки и български фолклорен мотив.</p>
 <p class="reveal">Подходящи за много поводи:</p>
 <div class="occasions">
     <span class="chip red reveal">Рожден ден</span>
@@ -955,13 +956,246 @@ function default_uvod_html() {
 <p class="reveal">Поставени в бутилката, фигурите са здраво стегнати и заклинени. След това се измиват и пълнят с алкохол (ракия). Не плават, не мърдат, а след измиване и закисване е невъзможно да се разглобят.</p>
 <p class="reveal">Дървото придава цвят на ракията — дори да се сипе бяла ракия (за предпочитане), след време тя придобива характерен жълт цвят.</p>
 <p class="reveal">Бутилките се продават сухи и неизмити, за да може да се правят корекции. Но по ваше желание могат да са измити и подготвени. След получаване се измиват с вода от прашинки и се закисват с вода или ракия.</p>
-<p class="reveal">Бутилката се изработва изцяло ръчно. Отнема много време за цялата изработка, така че моля да оцените този труд. Цената за всяко е различна спрямо изработката.</p>
-<p class="reveal">Изработвам и индивидуални бутилки по ваше желание и надписи, но с текст съобразен с размера на масичката и предварително уточнен с мен по телефона или съобщение.</p>
-<p class="reveal">За въпроси относно наличности, допълнителни снимки или цени — моля, изпратете съобщение. Разгледайте снимките и ако харесате нещо, пишете.</p>
-<p class="lead-line reveal" style="margin-top:26px">Очаквам вашите поръчки и благодаря за отделеното време!</p>
+<p class="reveal">Всяка бутилка се изработва изцяло ръчно. Отнема много време за цялата изработка, така че моля да оцените този труд. Цената за всяка е различна спрямо изработката.</p>
+<p class="reveal">Изработваме и индивидуални бутилки по ваше желание и надписи, но с текст, съобразен с размера на масичката и предварително уточнен с нас по телефона или имейл.</p>
+<p class="reveal">За въпроси относно наличности, допълнителни снимки или цени — моля, пишете ни на имейл или се обадете. Разгледайте снимките и ако харесате нещо, свържете се с нас.</p>
+<p class="lead-line reveal" style="margin-top:26px">Очакваме вашите поръчки и благодарим за отделеното време!</p>
 <div style="text-align:center; margin-top:34px" class="reveal">
     <a href="products.html" class="btn btn-amber">Разгледай продуктите</a>
-    <a href="contacts.html" class="btn btn-ghost">Свържи се с мен</a>
+    <a href="contacts.html" class="btn btn-ghost">Свържи се с нас</a>
 </div>
 HTML;
+}
+
+
+/* =============================================================
+   МЕДИЯ — изображения, управлявани от админ панела
+   Регистър: admin/media-slots.json (къде се показва всяко изображение)
+   Настройки: admin/data/media.json (не се презаписва от deploy)
+   Файлове:   images/site/ (извън Git, не се презаписва от deploy)
+   ============================================================= */
+
+function media_file() {
+    return DATA_DIR . '/media.json';
+}
+
+function media_site_dir_path() {
+    return IMAGES_DIR . '/site';
+}
+
+function media_registry() {
+    static $reg = null;
+    if ($reg === null) {
+        $reg = read_json(__DIR__ . '/media-slots.json', []);
+        if (!is_array($reg)) $reg = [];
+        if (!isset($reg['groups']) || !is_array($reg['groups'])) $reg['groups'] = [];
+        if (!isset($reg['slots']) || !is_array($reg['slots'])) $reg['slots'] = [];
+    }
+    return $reg;
+}
+
+function media_slot_def($key) {
+    foreach (media_registry()['slots'] as $s) {
+        if (($s['key'] ?? '') === $key) return $s;
+    }
+    return null;
+}
+
+function media_overrides() {
+    $d = read_json(media_file(), []);
+    return (is_array($d) && isset($d['slots']) && is_array($d['slots'])) ? $d['slots'] : [];
+}
+
+function media_write_overrides(array $slots) {
+    return write_json(media_file(), ['updated_at' => time(), 'slots' => $slots]);
+}
+
+/** Само файлове, качени през админ панела: images/site/... */
+function media_custom_path_ok($path) {
+    $path = ltrim(str_replace('\\', '/', (string)$path), '/');
+    return (bool)preg_match('#^images/site/[A-Za-z0-9._-]+$#', $path) && strpos($path, '..') === false;
+}
+
+/** Ефективно състояние на едно място: оригинал или качена снимка. */
+function media_slot_state(array $def, array $ov = []) {
+    $custom = '';
+    if (!empty($ov['path']) && media_custom_path_ok($ov['path']) && is_file(ROOT_DIR . '/' . $ov['path'])) {
+        $custom = (string)$ov['path'];
+    }
+    $default = (string)($def['default'] ?? '');
+    $src = $custom !== '' ? $custom : $default;
+    $alt = array_key_exists('alt', $ov) ? (string)$ov['alt'] : (string)($def['default_alt'] ?? '');
+    return [
+        'key'         => (string)$def['key'],
+        'group'       => (string)($def['group'] ?? ''),
+        'label'       => (string)($def['label'] ?? $def['key']),
+        'where'       => (string)($def['where'] ?? ''),
+        'size'        => (string)($def['size'] ?? ''),
+        'preview'     => (string)($def['preview'] ?? 'light'),
+        'alt_enabled' => !empty($def['alt']),
+        'optional'    => !empty($def['optional']),
+        'default_src' => $default,
+        'src'         => $src,
+        'src_exists'  => $src !== '' && is_file(ROOT_DIR . '/' . $src),
+        'custom'      => $custom !== '',
+        'alt'         => $alt,
+        'version'     => $custom !== '' ? (int)@filemtime(ROOT_DIR . '/' . $custom) : 0,
+    ];
+}
+
+function media_all_states() {
+    $ov = media_overrides();
+    $out = [];
+    foreach (media_registry()['slots'] as $def) {
+        if (empty($def['key'])) continue;
+        $out[$def['key']] = media_slot_state($def, is_array($ov[$def['key']] ?? null) ? $ov[$def['key']] : []);
+    }
+    return $out;
+}
+
+/** Публичен вид: ключ => {src, alt}. Празен src = няма изображение. */
+function media_public_map() {
+    $map = [];
+    foreach (media_all_states() as $key => $st) {
+        $map[$key] = ['src' => $st['src'], 'alt' => $st['alt']];
+    }
+    return $map;
+}
+
+/** Път до изображение за страниците на админ панела (те са в /admin/). */
+function media_admin_src($key) {
+    $states = media_all_states();
+    $src = $states[$key]['src'] ?? '';
+    if ($src === '') return '';
+    $v = (int)($states[$key]['version'] ?? 0);
+    return '../' . $src . ($v ? '?v=' . $v : '');
+}
+
+function media_slot_filename($key, $ext) {
+    $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)$key)), '-');
+    return $slug . '-' . base_convert((string)time(), 10, 36) . bin2hex(random_bytes(3)) . '.' . $ext;
+}
+
+function media_image_ext_for_type($type) {
+    switch ($type) {
+        case IMAGETYPE_PNG:  return 'png';
+        case IMAGETYPE_JPEG: return 'jpg';
+        case IMAGETYPE_WEBP: return 'webp';
+        case IMAGETYPE_GIF:  return 'gif';
+    }
+    return null;
+}
+
+/** Определя реалния тип по съдържанието (не по името на файла). */
+function media_detect_image($tmp) {
+    $info = @getimagesize($tmp);
+    if (!$info) return null;
+    $ext = media_image_ext_for_type($info[2] ?? 0);
+    if (!$ext) return null;
+    return ['type' => $info[2], 'ext' => $ext, 'w' => (int)$info[0], 'h' => (int)$info[1]];
+}
+
+function media_move_file($tmp, $dest) {
+    if (is_uploaded_file($tmp)) return move_uploaded_file($tmp, $dest);
+    return @copy($tmp, $dest);
+}
+
+/**
+ * Записва качена снимка. Когато GD е наличен: намалява прекалено големи снимки
+ * (напр. 12 MP от телефон), завърта според EXIF и изтрива EXIF/GPS данните от JPEG.
+ * Без GD файлът се записва както е.
+ */
+function media_save_image($tmp, $dest, array $detected, $maxSide = 2400) {
+    $type = $detected['type'];
+    $w = $detected['w']; $h = $detected['h'];
+    $needResize = max($w, $h) > $maxSide;
+    $canProcess = extension_loaded('gd') && $type !== IMAGETYPE_GIF
+        && ($needResize || $type === IMAGETYPE_JPEG)
+        && ($w * $h) <= 60000000;
+    if ($canProcess && media_gd_reencode($tmp, $dest, $type, $maxSide)) return true;
+    return media_move_file($tmp, $dest);
+}
+
+function media_gd_reencode($src, $dest, $type, $maxSide) {
+    $im = false;
+    if ($type === IMAGETYPE_JPEG && function_exists('imagecreatefromjpeg'))      $im = @imagecreatefromjpeg($src);
+    elseif ($type === IMAGETYPE_PNG && function_exists('imagecreatefrompng'))    $im = @imagecreatefrompng($src);
+    elseif ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp'))  $im = @imagecreatefromwebp($src);
+    if (!$im) return false;
+
+    if ($type === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+        $ex = @exif_read_data($src);
+        $o = is_array($ex) ? (int)($ex['Orientation'] ?? 1) : 1;
+        $angles = [3 => 180, 6 => -90, 8 => 90];
+        if (isset($angles[$o])) {
+            $r = @imagerotate($im, $angles[$o], 0);
+            if ($r) { imagedestroy($im); $im = $r; }
+        }
+    }
+
+    $w = imagesx($im); $h = imagesy($im);
+    $scale = min(1, $maxSide / max($w, $h));
+    if ($scale < 1) {
+        $nw = max(1, (int)round($w * $scale));
+        $nh = max(1, (int)round($h * $scale));
+        $dst = imagecreatetruecolor($nw, $nh);
+        if ($type !== IMAGETYPE_JPEG) {
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            imagefilledrectangle($dst, 0, 0, $nw, $nh, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+        }
+        imagecopyresampled($dst, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+        imagedestroy($im);
+        $im = $dst;
+    } elseif ($type !== IMAGETYPE_JPEG) {
+        imagesavealpha($im, true);
+    }
+
+    $ok = false;
+    if ($type === IMAGETYPE_JPEG)      $ok = imagejpeg($im, $dest, 88);
+    elseif ($type === IMAGETYPE_PNG)   $ok = imagepng($im, $dest, 6);
+    elseif ($type === IMAGETYPE_WEBP && function_exists('imagewebp')) $ok = imagewebp($im, $dest, 86);
+    imagedestroy($im);
+    if ($ok && is_file($dest) && filesize($dest) > 0) return true;
+    @unlink($dest);
+    return false;
+}
+
+/** Изтрива качен файл от images/site/ (локално и, ако е включен, в CDN). */
+function media_delete_custom($path) {
+    if (!media_custom_path_ok($path)) return false;
+    $path = ltrim(str_replace('\\', '/', (string)$path), '/');
+    $full = ROOT_DIR . '/' . $path;
+    if (is_file($full)) @unlink($full);
+    if (bunny_storage_enabled() && function_exists('curl_init')) bunny_delete($path);
+    return true;
+}
+
+/* ---------------------- Галерия на продукт ---------------------- */
+
+/** Видеата на продукта: ново поле videos[] или старото video. */
+function product_video_list($p) {
+    $list = [];
+    if (!empty($p['videos']) && is_array($p['videos'])) {
+        foreach ($p['videos'] as $v) if (is_string($v) && $v !== '') $list[] = $v;
+    } elseif (!empty($p['video']) && is_string($p['video'])) {
+        $list[] = $p['video'];
+    }
+    return array_values(array_unique($list));
+}
+
+/** Път до видео на продукт (всякакво име, само в images/products|packages/NN/). */
+function valid_product_video_path($path) {
+    $path = safe_image_asset_path($path);
+    return ($path && is_video_asset_path($path)) ? $path : null;
+}
+
+/** Дали файлът се ползва от друг продукт (напр. дублиран продукт). */
+function media_path_used_elsewhere($path, array $products, $exceptId) {
+    foreach ($products as $p) {
+        if (product_ids_match($p['id'] ?? 0, $exceptId)) continue;
+        if (in_array($path, (array)($p['images'] ?? []), true)) return true;
+        if (in_array($path, product_video_list($p), true)) return true;
+    }
+    return false;
 }

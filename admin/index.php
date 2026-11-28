@@ -4,6 +4,8 @@ require_once __DIR__ . '/lib.php';
 admin_require(false);
 ensure_data_files();
 $csrf = csrf_token();
+$logoLight = media_admin_src('logo.light') ?: '../images/logo_full.png';
+$iconSrc   = media_admin_src('logo.icon') ?: '../images/logo_bottle.png';
 $assetVer = max(
     (int)@filemtime(__DIR__ . '/admin.js'),
     (int)@filemtime(__DIR__ . '/admin.css'),
@@ -16,7 +18,7 @@ $assetVer = max(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Админ панел — Funshops</title>
-    <link rel="icon" type="image/png" href="../images/logo_bottle.png">
+    <link rel="icon" href="<?= htmlspecialchars($iconSrc) ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Yeseva+One&display=swap" rel="stylesheet">
@@ -28,13 +30,14 @@ $assetVer = max(
     <!-- Сайдбар -->
     <aside class="sidebar" id="sidebar">
         <div class="side-brand">
-            <img class="side-logo" src="../images/logo_full.png" alt="Funshops">
+            <img class="side-logo" src="<?= htmlspecialchars($logoLight) ?>" alt="Funshops">
             <span class="side-tag">Админ панел</span>
         </div>
 
         <nav class="side-nav">
             <a href="#dashboard" class="nav-item active" data-view="dashboard"><span class="ni" data-i="grid"></span>Табло</a>
             <a href="#products" class="nav-item" data-view="products"><span class="ni" data-i="box"></span>Продукти</a>
+            <a href="#media" class="nav-item" data-view="media"><span class="ni" data-i="image"></span>Изображения</a>
             <a href="#categories" class="nav-item" data-view="categories"><span class="ni" data-i="tag"></span>Категории</a>
             <a href="#orders" class="nav-item" data-view="orders"><span class="ni" data-i="cart"></span>Поръчки <span class="nav-badge" id="ordBadge" hidden>0</span></a>
             <a href="#settings" class="nav-item" data-view="settings"><span class="ni" data-i="cog"></span>Настройки</a>

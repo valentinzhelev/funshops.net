@@ -503,6 +503,12 @@ h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 400; line-height
 .pdp-thumbs .thumb:hover { opacity: 1; }
 .pdp-thumbs .thumb.active { border-color: var(--amber); opacity: 1; }
 .pdp-thumbs .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pdp-main-img [hidden] { display: none !important; }
+.pdp-main-img video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+.pdp-thumbs .thumb-video { position: relative; background: #000; }
+.pdp-thumbs .thumb-video video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: block; }
+.pdp-thumbs .thumb-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.28); }
+.pdp-thumbs .thumb-play svg { width: 26px; height: 26px; fill: currentColor; }
 .pdp-info .breadcrumb { font-size: .86rem; color: var(--ink-soft); margin-bottom: 14px; }
 .pdp-info .breadcrumb a:hover { color: var(--amber-deep); }
 .pdp-info h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); }

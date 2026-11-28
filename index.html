@@ -15,20 +15,20 @@
     <meta property="og:title" content="Funshops – ръчно изработени бутилки с фолклорен мотив">
     <meta property="og:description" content="Изкуство в бутилка – български фолклор, изработен на ръка без лепила.">
     <meta property="og:url" content="https://www.funshops.net/index.html">
-    <meta property="og:image" content="https://www.funshops.net/images/og-cover.png">
+    <meta property="og:image" content="https://www.funshops.net/og-image.php">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Funshops – ръчно изработени бутилки с фолклорен мотив">
     <meta name="twitter:description" content="Изкуство в бутилка – български фолклор, изработен на ръка без лепила.">
-    <meta name="twitter:image" content="https://www.funshops.net/images/og-cover.png">
+    <meta name="twitter:image" content="https://www.funshops.net/og-image.php">
 
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "Organization",
       "name": "Funshops",
-      "image": "https://www.funshops.net/images/og-cover.png",
+      "image": "https://www.funshops.net/og-image.php",
       "description": "Ръчно изработени декоративни бутилки с дървени фигурки и български фолклорен мотив.",
       "url": "https://www.funshops.net/",
       "telephone": "+359878544490",
@@ -41,14 +41,15 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.funshops.net">
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Marck+Script&family=Yeseva+One&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="theme.css">
+    <script src="media.php"></script>
+    <link rel="stylesheet" href="theme.css?v=20261128">
 </head>
 <body>
 
 <!-- ===================== HERO ===================== -->
 <section class="hero">
     <div class="hero-bg">
-        <img src="images/banner.png" alt="Български народен събор с гайдари и носии" fetchpriority="high" decoding="async">
+        <img src="images/banner.png" data-media="home.hero" alt="Български народен събор с гайдари и носии" fetchpriority="high" decoding="async">
     </div>
     <div class="hero-grain"></div>
     <div class="hero-top-shevitsa shevitsa thin"></div>
@@ -107,7 +108,13 @@
 <!-- ===================== STORY / УВОД teaser ===================== -->
 <section class="section story" id="story">
     <div class="container">
-        <div class="story-grid story-grid--solo">
+        <div class="story-grid story-grid--solo" data-media-solo="home.story">
+            <div class="story-figure reveal-zoom" data-media-wrap="home.story" hidden>
+                <div class="frame">
+                    <img data-media="home.story" alt="" loading="lazy" decoding="async">
+                </div>
+                <div class="badge-craft"><b>ръчно</b>изработено</div>
+            </div>
             <div class="story-content">
                 <span class="eyebrow reveal" data-cms="home.story_eyebrow">За Funshops</span>
                 <h2 class="reveal d1"><span data-cms="home.story_title">Всяка бутилка е</span><br><span class="text-amber" data-cms="home.story_highlight">малка фолклорна сцена</span></h2>
@@ -196,7 +203,7 @@
 </section>
 
 <script src="config.js"></script>
-<script src="app.js?v=20260728"></script>
+<script src="app.js?v=20261128"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
     const S = window.Shop;

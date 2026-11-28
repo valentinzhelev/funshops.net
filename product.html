@@ -12,15 +12,16 @@
     <meta property="og:locale" content="bg_BG">
     <meta property="og:title" id="ogTitle" content="Ръчно изработена бутилка | Funshops">
     <meta property="og:description" id="ogDesc" content="Ръчно изработена бутилка за ракия с български фолклорен мотив.">
-    <meta property="og:image" id="ogImage" content="https://www.funshops.net/images/og-cover.png">
+    <meta property="og:image" id="ogImage" content="https://www.funshops.net/og-image.php">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:image" id="twImage" content="https://www.funshops.net/images/og-cover.png">
+    <meta name="twitter:image" id="twImage" content="https://www.funshops.net/og-image.php">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.funshops.net">
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Marck+Script&family=Yeseva+One&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="theme.css">
+    <script src="media.php"></script>
+    <link rel="stylesheet" href="theme.css?v=20261128">
 </head>
 <body>
 
@@ -28,8 +29,9 @@
     <div class="container">
         <div class="pdp-grid" id="pdp">
             <div class="pdp-gallery">
-                <div class="pdp-main-img" id="mainImgWrap"><img id="mainImg" src="" alt="" decoding="async" fetchpriority="high"></div>
+                <div class="pdp-main-img" id="mainImgWrap"><img id="mainImg" src="" alt="" decoding="async" fetchpriority="high"><video id="mainVideo" controls playsinline preload="metadata" hidden></video></div>
                 <div class="pdp-thumbs" id="thumbs"></div>
+                <p class="hint" id="videoErr" hidden>Неуспешно зареждане на видеото.</p>
             </div>
             <div class="pdp-info">
                 <div class="breadcrumb"><a href="index.html">Начало</a> / <a href="products.html">Продукти</a> / <span id="bcName">…</span></div>
@@ -47,10 +49,6 @@
 
                 <div class="pdp-desc" id="pdpDesc"></div>
                 <div class="pdp-tags" id="pdpTags"></div>
-                <div class="pdp-video" id="pdpVideo" style="display:none">
-                    <video controls preload="auto" playsinline id="videoEl"></video>
-                    <p class="hint" id="videoErr" hidden>Неуспешно зареждане на видеото.</p>
-                </div>
             </div>
         </div>
 
@@ -75,7 +73,7 @@
 </div>
 
 <script src="config.js"></script>
-<script src="app.js?v=20260728"></script>
+<script src="app.js?v=20261128"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
     const S = window.Shop;
@@ -84,6 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const idParam = new URLSearchParams(location.search).get("id");
     const matchProduct = list => list.find(x => String(x.id) === String(idParam));
     let images = [];
+    let items = [];   // галерия: първо снимките (индекс = индекс в лайтбокса), после видеата
     let lbIndex = 0;
 
     // икони
@@ -93,7 +92,9 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("t1").insertAdjacentHTML("afterbegin", S.I.hand);
     document.getElementById("t2").insertAdjacentHTML("afterbegin", S.I.leaf);
     document.getElementById("t3").insertAdjacentHTML("afterbegin", S.I.shield);
-    document.getElementById("mainImgWrap").addEventListener("click", () => openLightbox(currentMain));
+    document.getElementById("mainImgWrap").addEventListener("click", () => {
+        if (items[currentMain] && items[currentMain].type === "image") openLightbox(currentMain);
+    });
 
     let staticReady = false;
 
@@ -136,29 +137,22 @@ document.addEventListener("DOMContentLoaded", () => {
         updateMeta(p, titleTxt);
 
         images = (p.images || []).filter(s => !S.isVideoPath(s));
-        document.getElementById("mainImg").src = S.asset(images[0] || "");
+        const videos = (Array.isArray(p.videos) && p.videos.length ? p.videos : (p.video ? [p.video] : [])).filter(Boolean);
+        items = images.map(src => ({ type: "image", src }))
+            .concat(videos.map((src, i) => ({ type: "video", src, key: i === 0 ? (p.video_ts || p.id) : "" })));
         document.getElementById("mainImg").alt = p.name;
 
         const thumbs = document.getElementById("thumbs");
-        thumbs.innerHTML = images.map((src, i) =>
-            `<div class="thumb ${i === 0 ? "active" : ""}" data-i="${i}"><img src="${S.asset(src)}" alt="${p.name} ${i+1}" loading="lazy" decoding="async"></div>`).join("");
+        const playIc = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>';
+        thumbs.innerHTML = items.length > 1 || videos.length ? items.map((it, i) => it.type === "image"
+            ? `<div class="thumb ${i === 0 ? "active" : ""}" data-i="${i}"><img src="${S.asset(it.src)}" alt="${p.name} ${i+1}" loading="lazy" decoding="async"></div>`
+            : `<div class="thumb thumb-video ${i === 0 ? "active" : ""}" data-i="${i}" title="Видео" role="button" aria-label="Видео"><video muted playsinline preload="metadata" src="${videoUrl(it)}#t=0.1"></video><span class="thumb-play">${playIc}</span></div>`
+        ).join("") : "";
         thumbs.querySelectorAll(".thumb").forEach(th => th.addEventListener("click", () => setMain(Number(th.dataset.i))));
 
         document.getElementById("pdpTags").innerHTML = (p.tags || []).map(tg => `<span class="tag">#${tg}</span>`).join("");
 
-        const videoWrap = document.getElementById("pdpVideo");
-        const videoEl = document.getElementById("videoEl");
-        const videoErr = document.getElementById("videoErr");
-        if (p.video) {
-            videoWrap.style.display = "block";
-            videoEl.onerror = () => { videoErr.hidden = false; };
-            videoEl.onloadedmetadata = () => { videoErr.hidden = true; };
-            videoEl.type = S.videoMime(p.video);
-            videoEl.src = (S.videoAsset || S.asset)(p.video, p.video_ts || p.id);
-            videoEl.load();
-        } else {
-            videoWrap.style.display = "none";
-        }
+        if (items.length) setMain(0, true);
 
         renderRelated(p, products);
     }
@@ -201,7 +195,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function updateMeta(p, titleTxt) {
         const url = "https://www.funshops.net/product.php?id=" + p.id;
         const img = (p.images || []).find(s => !S.isVideoPath(s)) || "";
-        const imgAbs = img ? S.asset(img) : "https://www.funshops.net/images/og-cover.png";
+        const imgAbs = img ? S.asset(img) : "https://www.funshops.net/og-image.php";
         const desc = (p.description || (titleTxt + " — ръчно изработена бутилка с български фолклорен мотив.")).slice(0, 200);
         const set = (id, attr, val) => { const el = document.getElementById(id); if (el) el.setAttribute(attr, val); };
         set("canonical", "href", url);
@@ -234,11 +228,33 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     let currentMain = 0;
-    function setMain(i) {
+    const videoUrl = it => (S.videoAsset || S.asset)(it.src, it.key);
+    function setMain(i, instant) {
+        const it = items[i];
+        if (!it) return;
         currentMain = i;
         const mainImg = document.getElementById("mainImg");
-        mainImg.style.opacity = "0";
-        setTimeout(() => { mainImg.src = S.asset(images[i]); mainImg.style.opacity = "1"; }, 150);
+        const mainVideo = document.getElementById("mainVideo");
+        const videoErr = document.getElementById("videoErr");
+        videoErr.hidden = true;
+        if (it.type === "video") {
+            mainImg.hidden = true;
+            mainVideo.hidden = false;
+            mainVideo.onerror = () => { videoErr.hidden = false; };
+            mainVideo.innerHTML = `<source src="${videoUrl(it)}" type="${S.videoMime(it.src)}">`;
+            mainVideo.load();
+        } else {
+            mainVideo.pause();
+            mainVideo.hidden = true;
+            mainVideo.innerHTML = "";
+            mainVideo.load();
+            mainImg.hidden = false;
+            if (instant) { mainImg.src = S.asset(it.src); }
+            else {
+                mainImg.style.opacity = "0";
+                setTimeout(() => { mainImg.src = S.asset(it.src); mainImg.style.opacity = "1"; }, 150);
+            }
+        }
         document.querySelectorAll(".thumb").forEach((t, idx) => t.classList.toggle("active", idx === i));
     }
 

@@ -1,6 +1,7 @@
 # Данни по време на работа (създават се автоматично от приложението)
 admin/data/orders.json
 admin/data/visits.json
+admin/data/media.json
 
 # Production secrets — копие от admin/config.example.php на сървъра
 admin/config.php

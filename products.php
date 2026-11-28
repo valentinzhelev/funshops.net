@@ -14,7 +14,12 @@ if (repair_products_invalid_ids($products)) {
 }
 
 foreach ($products as $i => $p) {
-    if (empty($p['video'])) continue;
+    /* галерия: videos[] е основното поле; старото video се пази за съвместимост */
+    $vlist = product_video_list($p);
+    $products[$i]['videos'] = $vlist;
+    if ($vlist && empty($p['video'])) $products[$i]['video'] = $vlist[0];
+    if (empty($products[$i]['video'])) continue;
+    $p['video'] = $products[$i]['video'];
     $full = resolve_image_path((string)$p['video']);
     if (!$full || !is_file($full)) continue;
     $mtime = (int)filemtime($full);

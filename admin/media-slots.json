@@ -1,0 +1,67 @@
+{
+    "groups": [
+        { "id": "logo",   "title": "Лого и иконки",        "hint": "Логото се сменя на едно място и се обновява навсякъде, където се показва." },
+        { "id": "home",   "title": "Начална страница",     "hint": "Банерът и снимките на главната страница." },
+        { "id": "about",  "title": "Страница „За нас“",    "hint": "Снимка на страницата с представянето на Funshops." },
+        { "id": "social", "title": "Споделяне в мрежите",  "hint": "Какво се вижда, когато линк към сайта се сподели във Facebook, Viber или се покаже в Google." }
+    ],
+    "slots": [
+        {
+            "key": "logo.light", "group": "logo",
+            "label": "Лого — за тъмен фон",
+            "where": "Горна лента над главния банер (начална страница), футър на всички страници и менюто на админ панела.",
+            "default": "images/logo_full.png",
+            "size": "Препоръка: ширина около 800 px, PNG с прозрачен фон, светли букви.",
+            "alt": false, "optional": false, "max_side": 1600, "preview": "dark"
+        },
+        {
+            "key": "logo.dark", "group": "logo",
+            "label": "Лого — за светъл фон",
+            "where": "Горна лента при превъртане и на всички вътрешни страници, екранът за вход в админ панела.",
+            "default": "images/logo_full_ink.png",
+            "size": "Препоръка: ширина около 800 px, PNG с прозрачен фон, тъмни букви.",
+            "alt": false, "optional": false, "max_side": 1600, "preview": "light"
+        },
+        {
+            "key": "logo.icon", "group": "logo",
+            "label": "Иконка в раздела на браузъра (favicon)",
+            "where": "Малката иконка в таба на браузъра — на сайта и в админ панела.",
+            "default": "images/logo_bottle.png",
+            "size": "Препоръка: квадратна, поне 256 × 256 px, PNG.",
+            "alt": false, "optional": false, "max_side": 512, "preview": "light"
+        },
+        {
+            "key": "home.hero", "group": "home",
+            "label": "Начална страница — главен банер (най-горе)",
+            "where": "Голямата снимка на цял екран в началото на главната страница, зад заглавието.",
+            "default": "images/banner.png",
+            "default_alt": "Български народен събор с гайдари и носии",
+            "size": "Препоръка: хоризонтална, поне 1920 × 1080 px (JPG или PNG).",
+            "alt": true, "optional": false, "max_side": 2400, "preview": "light"
+        },
+        {
+            "key": "home.story", "group": "home",
+            "label": "Начална страница — снимка до текста „За Funshops“",
+            "where": "Секцията „За Funshops“ под банера. Ако няма снимка, текстът се показва центриран, както сега.",
+            "default": "",
+            "size": "Препоръка: вертикална 4:5, поне 1000 × 1250 px.",
+            "alt": true, "optional": true, "max_side": 2000, "preview": "light"
+        },
+        {
+            "key": "about.top", "group": "about",
+            "label": "Страница „За нас“ — снимка най-горе",
+            "where": "Над текста на страницата „За нас“ (uvod.html). Ако няма снимка, страницата започва направо с текста.",
+            "default": "",
+            "size": "Препоръка: вертикална 3:4, поне 840 × 1120 px.",
+            "alt": true, "optional": true, "max_side": 2000, "preview": "light"
+        },
+        {
+            "key": "social.cover", "group": "social",
+            "label": "Снимка при споделяне на линк (Facebook, Viber, Google)",
+            "where": "Показва се като преглед, когато някоя страница от сайта (без продуктовите) бъде споделена.",
+            "default": "images/og-cover.png",
+            "size": "Препоръка: точно 1200 × 630 px (JPG или PNG).",
+            "alt": false, "optional": false, "max_side": 1600, "preview": "light"
+        }
+    ]
+}

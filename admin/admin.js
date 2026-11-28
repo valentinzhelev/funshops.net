@@ -42,7 +42,10 @@
         up:'<path d="M12 19V5M5 12l7-7 7 7"/>',
         left:'<path d="M15 18l-6-6 6-6"/>',
         right:'<path d="M9 18l6-6-6-6"/>',
-        back:'<path d="M19 12H5M12 19l-7-7 7-7"/>'
+        back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+        image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+        star:'<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21.1 7 14.2 2 9.3l6.9-1z"/>',
+        play:'<path d="M6 4l14 8-14 8z"/>'
     };
     function svg(name, w) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${w?`width="${w}" height="${w}"`:''}>${ICONS[name]||''}</svg>`; }
     function hydrateIcons(scope) { (scope||document).querySelectorAll('[data-i]').forEach(el => { el.innerHTML = svg(el.dataset.i); }); }
@@ -143,7 +146,7 @@
     async function loadCats() { const d = await api("categories_list"); CATS = d.categories; CAT_COUNTS = d.counts; return d; }
 
     /* ---------------------- Рутер ---------------------- */
-    const titles = { dashboard: "Табло", products: "Продукти", categories: "Категории", orders: "Поръчки", settings: "Настройки" };
+    const titles = { dashboard: "Табло", products: "Продукти", categories: "Категории", orders: "Поръчки", media: "Изображения на сайта", settings: "Настройки" };
     const views = {};
     function setActive(view) {
         document.querySelectorAll(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === view));
@@ -348,7 +351,7 @@
                   <td><b>${esc(p.name)}</b><div class="tbl-id">${p.id}</div></td>
                   <td class="price-cell">${esc(p.price)} €</td>
                   <td>${esc(p.category || "—")}</td>
-                  <td>${(p.images || []).filter(s => !isVideoPath(s)).length} бр.</td>
+                  <td>${(p.images || []).filter(s => !isVideoPath(s)).length} бр.${productVideos(p).length ? ` · ${productVideos(p).length} видео` : ""}</td>
                   <td>${p.available ? '<span class="badge ok">Наличен</span>' : '<span class="badge off">Изчерпан</span>'}</td>
                   <td><div class="cell-actions">
                     <button class="btn btn-ghost btn-sm" data-act="toggle" data-id="${p.id}">${p.available ? "Изчерпан" : "Върни"}</button>
@@ -380,6 +383,12 @@
         }
     }
 
+    /** Видеата на продукта: videos[] (ново) или video (старо поле). */
+    function productVideos(p) {
+        if (Array.isArray(p.videos) && p.videos.length) return p.videos.filter(Boolean);
+        return p.video ? [p.video] : [];
+    }
+
     function productFolderFromName(name) {
         name = String(name || "").trim();
         if (!/^\d+$/.test(name)) return "";
@@ -387,7 +396,7 @@
     }
 
     function productMediaSubdir(p, category) {
-        const all = [...(p.images || []), p.video].filter(Boolean);
+        const all = [...(p.images || []), ...productVideos(p)].filter(Boolean);
         for (const path of all) {
             const m = String(path).match(/^images\/(products|packages)\/(\d+)\//);
             if (m) return m[1] + "/" + m[2];
@@ -410,10 +419,10 @@
             document.getElementById("pBack").addEventListener("click", () => { location.hash = "products"; });
             return;
         }
-        const p = existing || { id: 0, name: "", price: "", category: CATS[0] || "", tags: [], description: "", images: [], video: null, available: true };
+        const p = existing || { id: 0, name: "", price: "", category: CATS[0] || "", tags: [], description: "", images: [], video: null, videos: [], available: true };
         const tags = Array.isArray(p.tags) ? p.tags.join(", ") : (p.tags || "");
         let images = [...(p.images || [])].filter(s => !isVideoPath(s));
-        let video = p.video || "";
+        let videos = productVideos(p);
         let videoTs = p.video_ts || 0;
 
         root.innerHTML = `
@@ -426,9 +435,9 @@
               <strong>Как да добавите снимки и видео</strong>
               <ol>
                 <li><b>Код на продукта</b> — номерът на бутилката, <b>само с цифри</b> (напр. <b>01</b>, <b>64</b>, <b>094</b>). Без букви и текст.</li>
-                <li>Първо въведете кода горе, <b>после</b> качете снимки и видео — иначе качването няма да тръгне.</li>
-                <li><b>Първата снимка</b> (маркирана „Основна“) се вижда в каталога. Подредете със стрелките ← →.</li>
-                <li>Можете да добавите няколко снимки наведнъж. Видеото е по избор.</li>
+                <li>Първо въведете кода горе, <b>после</b> качете снимки и видеа — иначе качването няма да тръгне.</li>
+                <li><b>Основната снимка</b> (маркирана „Основна“) се вижда в каталога. Натиснете ★ под друга снимка, за да я направите основна, или я подредете със стрелките ← →.</li>
+                <li>Можете да добавите колкото искате снимки и видеа — от телефона (камера или галерия) или от компютъра.</li>
                 <li>Накрая натиснете <b>Запази продукта</b>.</li>
               </ol>
             </div>
@@ -444,21 +453,20 @@
                 </div>
               </div>
             </div>
-            <div class="card section-gap"><div class="card-head"><h2>Снимки <span class="hint" id="imgCount"></span></h2></div>
+            <div class="card section-gap"><div class="card-head"><h2>Галерия — снимки <span class="hint" id="imgCount"></span></h2></div>
               <div class="card-body">
-                <p class="hint" style="margin-bottom:12px">Премахване и подреждане със стрелките под всяка снимка. Записват се на <span id="mediaStorageHint">сървъра</span>.</p>
+                <p class="hint" style="margin-bottom:12px">Подреждане със стрелките, ★ — основна снимка, ✕ — премахване. Записват се на <span id="mediaStorageHint">сървъра</span>.</p>
                 <div class="thumbs thumbs-lg" id="imgThumbs"></div>
-                <div class="uploader" id="imgDrop" style="margin-top:14px">${svg("up")} <div>Добави снимки — клик или пусни файлове тук</div><input type="file" id="imgInput" accept="image/*" multiple hidden></div>
+                <div class="uploader" id="imgDrop" style="margin-top:14px">${svg("up")} <div>Добави снимки — клик, снимай с телефона или пусни файлове тук</div><input type="file" id="imgInput" accept="image/*" multiple hidden></div>
+                <div class="progress" id="imgProgress" hidden><div class="progress-bar"></div><span class="progress-txt"></span></div>
               </div>
             </div>
-            <div class="card section-gap"><div class="card-head"><h2>Видео</h2></div>
+            <div class="card section-gap"><div class="card-head"><h2>Галерия — видеа <span class="hint" id="vidCount"></span></h2></div>
               <div class="card-body">
-                <p class="hint" style="margin-bottom:12px">По избор — показва се на страницата на продукта. Качете <b>MP4</b> (H.264 + AAC) — работи на всички устройства.</p>
-                <div id="vidBox"></div>
-                <div class="row-gap" style="margin-top:12px">
-                  <div class="uploader uploader-inline" id="vidDrop">${svg("film")} <span id="vidLabel">Качи видео</span><input type="file" id="vidInput" accept="video/*,.mp4,.m4v,.mov,.webm,.avi,.mkv,.3gp" hidden></div>
-                  <button type="button" class="btn btn-ghost btn-sm" id="vidRemove" ${video ? "" : "hidden"}>Премахни видеото</button>
-                </div>
+                <p class="hint" style="margin-bottom:12px">По избор — всяко видео се пуска директно на страницата на продукта, включително на телефон. Качвайте <b>MP4</b> (H.264 + AAC) — работи на всички устройства. Видеата от iPhone в HEVC формат може да не се пускат на всички телефони.</p>
+                <div class="vid-grid" id="vidList"></div>
+                <div class="uploader" id="vidDrop" style="margin-top:14px">${svg("film")} <div>Добави видео — клик, запиши с телефона или пусни файлове тук</div><input type="file" id="vidInput" accept="video/*,.mp4,.m4v,.mov,.webm,.avi,.mkv,.3gp" multiple hidden></div>
+                <div class="progress" id="vidProgress" hidden><div class="progress-bar"></div><span class="progress-txt"></span></div>
               </div>
             </div>
             <div class="edit-toolbar edit-toolbar-bottom">
@@ -469,11 +477,10 @@
 
         const thumbsEl = document.getElementById("imgThumbs");
         const imgCount = document.getElementById("imgCount");
-        const vidBox = document.getElementById("vidBox");
-        const vidLabel = document.getElementById("vidLabel");
-        const vidRemove = document.getElementById("vidRemove");
+        const vidList = document.getElementById("vidList");
+        const vidCount = document.getElementById("vidCount");
         const catEl = document.getElementById("pCategory");
-        const getSubdir = () => productMediaSubdir({ ...p, name: document.querySelector('[name="name"]').value, category: catEl.value }, catEl.value);
+        const getSubdir = () => productMediaSubdir({ ...p, name: document.querySelector('[name="name"]').value, category: catEl.value, videos }, catEl.value);
         const requireSubdir = () => {
             const sub = getSubdir();
             const name = document.querySelector('[name="name"]').value.trim();
@@ -485,19 +492,43 @@
             }
             return sub;
         };
+        const progressUi = (id) => {
+            const box = document.getElementById(id);
+            const bar = box.querySelector(".progress-bar");
+            const txt = box.querySelector(".progress-txt");
+            return {
+                update(idx, total, frac, name) {
+                    box.hidden = false;
+                    bar.style.width = Math.round(frac * 100) + "%";
+                    txt.textContent = `Качва се ${idx + 1} от ${total}: ${name} — ${Math.round(frac * 100)}%`;
+                },
+                done() { box.hidden = true; bar.style.width = "0%"; }
+            };
+        };
 
-        const renderVideo = () => {
-            if (video) {
-                const bust = videoTs || Date.now();
-                const src = videoUrl(video, bust);
-                vidBox.innerHTML = `<video class="vid-preview" controls preload="metadata" playsinline src="${src}"></video><p class="hint">${esc(video)}</p>`;
-                vidLabel.textContent = "Смени видеото";
-                vidRemove.hidden = false;
-            } else {
-                vidBox.innerHTML = `<p class="hint">Няма качено видео.</p>`;
-                vidLabel.textContent = "Качи видео";
-                vidRemove.hidden = true;
-            }
+        const renderVideos = () => {
+            vidCount.textContent = videos.length ? `(${videos.length})` : "";
+            vidList.innerHTML = videos.length ? videos.map((src, i) => `
+              <div class="vid-item">
+                <video class="vid-preview" controls preload="metadata" playsinline src="${videoUrl(src, i === 0 ? (videoTs || "") : "")}"></video>
+                <div class="vid-meta">
+                  <span class="vid-name">Видео ${i + 1}</span>
+                  <div class="thumb-actions-inline">
+                    <button type="button" class="thumb-btn" data-vact="left" data-idx="${i}" title="По-напред" ${i === 0 ? "disabled" : ""}>${svg("left", 14)}</button>
+                    <button type="button" class="thumb-btn" data-vact="right" data-idx="${i}" title="По-назад" ${i === videos.length - 1 ? "disabled" : ""}>${svg("right", 14)}</button>
+                    <button type="button" class="thumb-btn danger" data-vact="del" data-idx="${i}" title="Премахни видеото">${svg("x", 14)}</button>
+                  </div>
+                </div>
+              </div>`).join("") : `<p class="hint">Няма качени видеа.</p>`;
+            vidList.querySelectorAll("[data-vact]").forEach(b => {
+                b.addEventListener("click", () => {
+                    const i = Number(b.dataset.idx);
+                    if (b.dataset.vact === "del") { videos.splice(i, 1); }
+                    else if (b.dataset.vact === "left" && i > 0) { [videos[i - 1], videos[i]] = [videos[i], videos[i - 1]]; }
+                    else if (b.dataset.vact === "right" && i < videos.length - 1) { [videos[i + 1], videos[i]] = [videos[i], videos[i + 1]]; }
+                    renderVideos();
+                });
+            });
         };
 
         const renderThumbs = () => {
@@ -506,23 +537,25 @@
               <div class="thumb-item thumb-item-lg">
                 <img src="${asset(src)}" alt="Снимка ${i + 1}" loading="lazy" onerror="this.style.opacity=.3">
                 <div class="thumb-actions">
-                  <button type="button" class="thumb-btn" data-act="left" data-i="${i}" title="Наляво" ${i === 0 ? "disabled" : ""}>${svg("left", 14)}</button>
-                  <button type="button" class="thumb-btn" data-act="right" data-i="${i}" title="Надясно" ${i === images.length - 1 ? "disabled" : ""}>${svg("right", 14)}</button>
-                  <button type="button" class="thumb-btn danger" data-act="del" data-i="${i}" title="Премахни">${svg("x", 14)}</button>
+                  <button type="button" class="thumb-btn" data-act="left" data-idx="${i}" title="Наляво" ${i === 0 ? "disabled" : ""}>${svg("left", 14)}</button>
+                  <button type="button" class="thumb-btn" data-act="main" data-idx="${i}" title="Направи основна" ${i === 0 ? "disabled" : ""}>${svg("star", 14)}</button>
+                  <button type="button" class="thumb-btn" data-act="right" data-idx="${i}" title="Надясно" ${i === images.length - 1 ? "disabled" : ""}>${svg("right", 14)}</button>
+                  <button type="button" class="thumb-btn danger" data-act="del" data-idx="${i}" title="Премахни">${svg("x", 14)}</button>
                 </div>
                 ${i === 0 ? '<span class="thumb-main">Основна</span>' : ""}
               </div>`).join("") : `<p class="hint">Няма снимки. Добавете от бутона по-долу.</p>`;
             thumbsEl.querySelectorAll(".thumb-btn").forEach(b => {
                 b.addEventListener("click", () => {
-                    const i = Number(b.dataset.i);
+                    const i = Number(b.dataset.idx);
                     if (b.dataset.act === "del") { images.splice(i, 1); renderThumbs(); return; }
+                    if (b.dataset.act === "main" && i > 0) { images.unshift(images.splice(i, 1)[0]); renderThumbs(); return; }
                     if (b.dataset.act === "left" && i > 0) { [images[i - 1], images[i]] = [images[i], images[i - 1]]; renderThumbs(); }
                     if (b.dataset.act === "right" && i < images.length - 1) { [images[i + 1], images[i]] = [images[i], images[i + 1]]; renderThumbs(); }
                 });
             });
         };
         renderThumbs();
-        renderVideo();
+        renderVideos();
 
         api("settings_get").then(d => {
             const el = document.getElementById("mediaStorageHint");
@@ -531,37 +564,37 @@
 
         const imgInput = document.getElementById("imgInput");
         const imgDrop = document.getElementById("imgDrop");
-        imgDrop.addEventListener("click", () => imgInput.click());
-        imgInput.addEventListener("change", async () => {
-            if (!imgInput.files.length) return;
+        const imgProg = progressUi("imgProgress");
+        const addImages = async (files) => {
             try {
-                images.push(...await uploadFiles(imgInput.files, "image", requireSubdir()));
+                const paths = await uploadFiles(files, "image", requireSubdir(), false, imgProg.update);
+                images.push(...paths);
                 renderThumbs();
-                toast("Снимките са добавени.");
+                toast("Снимките са добавени. Не забравяйте «Запази продукта».");
             } catch (e) { toast(e.message, "err"); }
-            imgInput.value = "";
-        });
-        dragDrop(imgDrop, async files => { images.push(...await uploadFiles(files, "image", requireSubdir())); renderThumbs(); });
+            finally { imgProg.done(); }
+        };
+        imgDrop.addEventListener("click", () => { imgInput.value = ""; imgInput.click(); });
+        imgInput.addEventListener("change", async () => { if (imgInput.files.length) await addImages([...imgInput.files]); imgInput.value = ""; });
+        dragDrop(imgDrop, files => addImages([...files]), true);
 
         const vidInput = document.getElementById("vidInput");
-        document.getElementById("vidDrop").addEventListener("click", () => {
-            vidInput.value = "";
-            vidInput.click();
-        });
-        vidInput.addEventListener("change", async () => {
-            if (!vidInput.files.length) return;
-            vidLabel.textContent = "Качва се…";
+        const vidDrop = document.getElementById("vidDrop");
+        const vidProg = progressUi("vidProgress");
+        const addVideos = async (files) => {
             try {
-                const d = await uploadFiles(vidInput.files, "video", requireSubdir(), true);
-                video = d.paths[0];
-                videoTs = d.uploaded_at || Math.floor(Date.now() / 1000);
-                renderVideo();
-                toast("Видеото е качено. Задължително натиснете «Запази продукта».");
+                const d = await uploadFiles(files, "video", requireSubdir(), true, vidProg.update);
+                const hadNone = videos.length === 0;
+                videos.push(...d.paths);
+                if (hadNone) videoTs = d.uploaded_at || Math.floor(Date.now() / 1000);
+                renderVideos();
+                toast("Видеата са качени. Задължително натиснете «Запази продукта».");
             } catch (e) { toast(e.message, "err"); }
-            finally { vidLabel.textContent = video ? "Смени видеото" : "Качи видео"; }
-            vidInput.value = "";
-        });
-        vidRemove.addEventListener("click", () => { video = ""; videoTs = 0; renderVideo(); });
+            finally { vidProg.done(); }
+        };
+        vidDrop.addEventListener("click", () => { vidInput.value = ""; vidInput.click(); });
+        vidInput.addEventListener("change", async () => { if (vidInput.files.length) await addVideos([...vidInput.files]); vidInput.value = ""; });
+        dragDrop(vidDrop, files => addVideos([...files]), true);
 
         document.querySelector('[name="available"]').addEventListener("change", e => {
             document.getElementById("availTxt").textContent = e.target.checked ? "Наличен" : "Изчерпан";
@@ -589,8 +622,9 @@
                 description: f.description.value,
                 available: f.available.checked,
                 images,
-                video: video || null,
-                video_ts: video ? (videoTs || Math.floor(Date.now() / 1000)) : null
+                videos,
+                video: videos[0] || null,
+                video_ts: videos.length ? (videoTs || Math.floor(Date.now() / 1000)) : null
             };
             if (!body.name) { toast("Името е задължително.", "err"); return; }
             const d = await api("product_save", { body });
@@ -607,20 +641,169 @@
         });
     };
 
-    async function uploadFiles(fileList, kind, subdir, returnMeta) {
-        const fd = new FormData();
-        [...fileList].forEach(f => fd.append("files[]", f));
+    /** POST на файл с процент на качване (fetch няма такъв). */
+    function xhrUpload(action, query, formData, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("POST", `api.php?action=${action}${query || ""}`);
+            xhr.setRequestHeader("X-CSRF-Token", window.CSRF);
+            xhr.upload.onprogress = e => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+            xhr.onload = () => {
+                if (xhr.status === 401) { toast("Сесията изтече. Влезте отново.", "err"); setTimeout(() => location.href = "login.php", 1200); reject(new Error("401")); return; }
+                let data;
+                try { data = JSON.parse(xhr.responseText); }
+                catch (e) {
+                    reject(new Error(xhr.status === 413 ? "Файлът е твърде голям за сървъра." : "Невалиден отговор от сървъра (код " + xhr.status + ")."));
+                    return;
+                }
+                if (!data.ok) { reject(new Error(data.error || "Грешка")); return; }
+                resolve(data);
+            };
+            xhr.onerror = () => reject(new Error("Няма връзка със сървъра. Проверете интернета и опитайте отново."));
+            xhr.ontimeout = () => reject(new Error("Качването отне твърде дълго. Опитайте отново."));
+            xhr.timeout = 15 * 60 * 1000;
+            xhr.send(formData);
+        });
+    }
+    /** Качва файловете един по един (по-надеждно на телефон, без лимит за общия размер). */
+    async function uploadFiles(fileList, kind, subdir, returnMeta, onProgress) {
+        const files = [...fileList];
+        const paths = [];
+        let uploadedAt = 0;
         let q = "&kind=" + kind;
         if (subdir) q += "&subdir=" + encodeURIComponent(subdir);
-        const d = await api("upload", { form: fd, query: q });
-        if (returnMeta) return d;
-        return d.paths;
+        for (let i = 0; i < files.length; i++) {
+            const fd = new FormData();
+            fd.append("files[]", files[i]);
+            const d = await xhrUpload("upload", q, fd, f => { if (onProgress) onProgress(i, files.length, f, files[i].name); });
+            paths.push(...d.paths);
+            uploadedAt = d.uploaded_at || uploadedAt;
+        }
+        return returnMeta ? { ok: true, paths, uploaded_at: uploadedAt } : paths;
     }
-    function dragDrop(el, onFiles) {
+    function dragDrop(el, onFiles, silent) {
         ["dragenter", "dragover"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.add("drag"); }));
         ["dragleave", "drop"].forEach(ev => el.addEventListener(ev, e => { e.preventDefault(); el.classList.remove("drag"); }));
-        el.addEventListener("drop", async e => { if (e.dataTransfer.files.length) { try { await onFiles(e.dataTransfer.files); toast("Качено."); } catch (err) { toast(err.message, "err"); } } });
+        el.addEventListener("drop", async e => { if (e.dataTransfer.files.length) { try { await onFiles(e.dataTransfer.files); if (!silent) toast("Качено."); } catch (err) { toast(err.message, "err"); } } });
     }
+
+    /* =========================================================
+       ИЗОБРАЖЕНИЯ НА САЙТА (лого, банери, секции)
+       ========================================================= */
+    views.media = async (root) => {
+        const d = await api("media_get");
+        const slots = {};
+        d.slots.forEach(s => { slots[s.key] = s; });
+        const imgUrl = s => s.src ? asset(s.src) + (s.version ? "?v=" + s.version : "") : "";
+
+        const cardHtml = (s) => {
+            const url = imgUrl(s);
+            const badge = s.custom ? '<span class="badge ok">Качена от вас</span>'
+                : (s.src ? '<span class="badge neutral">Оригинална</span>' : '<span class="badge neutral">Няма снимка</span>');
+            return `
+              <div class="media-card" data-slot="${esc(s.key)}">
+                <div class="media-prev ${s.preview === "dark" ? "is-dark" : ""}" data-drop>
+                  ${url ? `<img src="${esc(url)}" alt="" onerror="this.closest('.media-prev').classList.add('is-missing')">` : ""}
+                  <span class="media-empty">${url ? "Файлът не е намерен на сървъра" : "Няма снимка"}</span>
+                </div>
+                <div class="media-info">
+                  <div class="media-title"><h3>${esc(s.label)}</h3>${badge}</div>
+                  <p class="hint"><b>Къде се показва:</b> ${esc(s.where)}</p>
+                  <p class="hint">${esc(s.size)}</p>
+                  ${s.alt_enabled ? `<div class="field" style="margin-top:10px"><label>Описание на снимката <span class="hint">(за незрящи и търсачки)</span></label>
+                    <div class="row-gap"><input class="input media-alt" value="${esc(s.alt)}" maxlength="200" placeholder="напр. Ръчно изработени бутилки с фигурки" style="flex:1;min-width:200px">
+                    <button type="button" class="btn btn-ghost btn-sm media-alt-save">Запази описанието</button></div></div>` : ""}
+                  <div class="row-gap" style="margin-top:12px">
+                    <label class="btn btn-primary btn-sm media-pick">${svg("up", 16)} ${s.custom || s.src ? "Смени снимката" : "Качи снимка"}
+                      <input type="file" accept="image/*" hidden></label>
+                    ${s.custom ? `<button type="button" class="btn btn-ghost btn-sm media-reset">${s.default_src ? "Върни оригинала" : "Премахни снимката"}</button>` : ""}
+                  </div>
+                  <div class="progress" hidden><div class="progress-bar"></div><span class="progress-txt"></span></div>
+                </div>
+              </div>`;
+        };
+
+        const groupsHtml = d.groups.map(g => {
+            const list = d.slots.filter(s => s.group === g.id);
+            if (!list.length) return "";
+            return `<div class="card section-gap"><div class="card-head"><h2>${esc(g.title)}</h2></div>
+              <div class="card-body">${g.hint ? `<p class="hint" style="margin-bottom:14px">${esc(g.hint)}</p>` : ""}
+              <div class="media-grid">${list.map(cardHtml).join("")}</div></div></div>`;
+        }).join("");
+
+        root.innerHTML = `
+          <div class="info-box">
+            <strong>Как се сменя изображение</strong>
+            <ol>
+              <li>Намерете мястото по името му — под него пише къде точно се вижда на сайта.</li>
+              <li>Натиснете <b>Качи / Смени снимката</b> (от телефона можете да снимате или да изберете от галерията) или пуснете файл върху прегледа.</li>
+              <li>Промяната се вижда веднага на сайта. <b>Върни оригинала</b> връща първоначалната снимка.</li>
+              <li>Снимките на продуктите се сменят от <a href="#products">Продукти → Редактирай</a>.</li>
+            </ol>
+            ${d.gd ? "" : `<p class="hint" style="margin-top:8px">Забележка: на сървъра няма GD библиотека — големите снимки се записват без смаляване. Преди качване ги намалете до около 2000 px по-голямата страна.</p>`}
+          </div>
+          ${groupsHtml}`;
+
+        const rerender = (card, s) => {
+            slots[s.key] = s;
+            const tmp = document.createElement("div");
+            tmp.innerHTML = cardHtml(s);
+            const fresh = tmp.firstElementChild;
+            card.replaceWith(fresh);
+            hydrateIcons(fresh);
+            bindCard(fresh);
+        };
+
+        function bindCard(card) {
+            const key = card.dataset.slot;
+            const input = card.querySelector('input[type="file"]');
+            const prog = card.querySelector(".progress");
+            const bar = prog.querySelector(".progress-bar");
+            const txt = prog.querySelector(".progress-txt");
+
+            const doUpload = async (file) => {
+                if (!file) return;
+                if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp|gif)$/i.test(file.name)) { toast("Изберете снимка (PNG, JPG, WEBP или GIF).", "err"); return; }
+                try {
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    prog.hidden = false;
+                    const r = await xhrUpload("media_upload", "&slot=" + encodeURIComponent(key), fd, f => {
+                        bar.style.width = Math.round(f * 100) + "%";
+                        txt.textContent = "Качва се… " + Math.round(f * 100) + "%";
+                    });
+                    toast("Изображението е сменено — вижда се на сайта.");
+                    rerender(card, r.slot);
+                } catch (e) { prog.hidden = true; toast(e.message, "err"); }
+            };
+            input.addEventListener("change", () => { doUpload(input.files[0]); input.value = ""; });
+
+            const prev = card.querySelector("[data-drop]");
+            ["dragenter", "dragover"].forEach(ev => prev.addEventListener(ev, e => { e.preventDefault(); prev.classList.add("drag"); }));
+            ["dragleave", "drop"].forEach(ev => prev.addEventListener(ev, e => { e.preventDefault(); prev.classList.remove("drag"); }));
+            prev.addEventListener("drop", e => { if (e.dataTransfer.files.length) doUpload(e.dataTransfer.files[0]); });
+
+            card.querySelector(".media-reset")?.addEventListener("click", async () => {
+                const s = slots[key];
+                const msg = s.default_src ? "Да се върне ли оригиналната снимка? Качената от вас ще бъде изтрита." : "Да се премахне ли снимката?";
+                if (!confirm(msg)) return;
+                try {
+                    const r = await api("media_reset", { body: { slot: key } });
+                    toast(s.default_src ? "Върната е оригиналната снимка." : "Снимката е премахната.");
+                    rerender(card, r.slot);
+                } catch (e) { toast(e.message, "err"); }
+            });
+
+            card.querySelector(".media-alt-save")?.addEventListener("click", async () => {
+                try {
+                    const r = await api("media_alt", { body: { slot: key, alt: card.querySelector(".media-alt").value } });
+                    slots[key] = r.slot;
+                    toast("Описанието е запазено.");
+                } catch (e) { toast(e.message, "err"); }
+            });
+        }
+        root.querySelectorAll(".media-card").forEach(bindCard);
+    };
 
     /* =========================================================
        КАТЕГОРИИ

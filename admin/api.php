@@ -95,13 +95,30 @@ switch ($action) {
         $requestedId = array_key_exists('id', $in) ? $in['id'] : 0;
         $productId = product_id_valid($requestedId) ? (0 + product_id_key($requestedId)) : new_product_id();
 
+        /* Видеа: videos[] (ново) или video (старо). Само пътища в images/products|packages/NN/ */
+        $inVideos = $in['videos'] ?? null;
+        if (!is_array($inVideos)) $inVideos = !empty($in['video']) ? [(string)$in['video']] : [];
+        $videos = [];
+        foreach ($inVideos as $v) {
+            $safe = valid_product_video_path($v);
+            if ($safe && !in_array($safe, $videos, true)) $videos[] = $safe;
+        }
+
+        /* Снимки: редът е редът на галерията, първата е основната */
+        $images = [];
+        foreach ((array)($in['images'] ?? []) as $img) {
+            $img = is_string($img) ? trim($img) : '';
+            if ($img !== '' && !in_array($img, $images, true)) $images[] = $img;
+        }
+
         $item = [
             'id'          => $productId,
             'name'        => trim((string)($in['name'] ?? '')),
             'price'       => is_numeric($priceRaw) ? 0 + $priceRaw : 0,
-            'images'      => array_values(array_filter((array)($in['images'] ?? []))),
-            'video'       => !empty($in['video']) ? (string)$in['video'] : null,
-            'video_ts'    => !empty($in['video']) ? max(0, (int)($in['video_ts'] ?? time())) : null,
+            'images'      => $images,
+            'video'       => $videos ? $videos[0] : null,
+            'videos'      => $videos,
+            'video_ts'    => $videos ? max(0, (int)($in['video_ts'] ?? time())) : null,
             'description' => (string)($in['description'] ?? ''),
             'tags'        => $tags,
             'category'    => (string)($in['category'] ?? ''),
@@ -109,8 +126,8 @@ switch ($action) {
         ];
         if ($item['name'] === '') json_error('Името е задължително.');
 
-        if (!empty($item['video'])) {
-            $full = resolve_image_path($item['video']);
+        if ($videos) {
+            $full = resolve_image_path($videos[0]);
             if ($full && is_file($full)) {
                 $mtime = (int)filemtime($full);
                 $incoming = (int)($in['video_ts'] ?? 0);
@@ -119,18 +136,15 @@ switch ($action) {
                 $item['video_ts'] = time();
             }
         }
-        $oldVideo = null;
+
+        /* Премахнатите видеа се изтриват от диска — освен ако ги ползва друг продукт (напр. дубликат) */
+        $oldVideos = [];
         foreach ($products as $p) {
-            if (product_ids_match($p['id'] ?? 0, $item['id'])) {
-                $oldVideo = !empty($p['video']) ? (string)$p['video'] : null;
-                break;
-            }
+            if (product_ids_match($p['id'] ?? 0, $item['id'])) { $oldVideos = product_video_list($p); break; }
         }
-        if ($oldVideo && empty($item['video'])) {
-            delete_media_asset($oldVideo);
-            clear_product_folder_videos(product_video_subdir($oldVideo));
-        } elseif ($oldVideo && $oldVideo !== $item['video']) {
-            delete_media_asset($oldVideo);
+        foreach ($oldVideos as $ov) {
+            if (in_array($ov, $videos, true)) continue;
+            if (!media_path_used_elsewhere($ov, $products, $item['id'])) delete_media_asset($ov);
         }
 
         $found = false;
@@ -395,7 +409,12 @@ switch ($action) {
 
         $saved = [];
         $files = $_FILES['files'] ?? null;
-        if (!$files) json_error('Няма файлове.');
+        if (!$files) {
+            $limit = ini_get('post_max_size');
+            json_error((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0
+                ? 'Файлът е по-голям от лимита на сървъра (' . $limit . '). Намалете го или помолете хостинга да увеличи post_max_size.'
+                : 'Няма файлове.');
+        }
 
         $names = is_array($files['name']) ? $files['name'] : [$files['name']];
         $tmps  = is_array($files['tmp_name']) ? $files['tmp_name'] : [$files['tmp_name']];
@@ -419,11 +438,19 @@ switch ($action) {
                 json_error('Недопустим формат: ' . htmlspecialchars($orig) . '. Разрешени: ' . implode(', ', $allowed));
             }
 
+            $detected = null;
+            if ($kind !== 'video') {
+                $detected = media_detect_image($tmps[$i]);
+                if (!$detected) json_error('Файлът „' . htmlspecialchars($orig) . '“ не е валидна снимка (PNG, JPG, WEBP или GIF).');
+                $ext = $detected['ext'];
+            }
+
             if ($subdir && $kind === 'video') {
                 if (!is_dir($destDir) && !@mkdir($destDir, 0775, true)) {
                     json_error('Папката ' . $prefix . ' не може да се създаде — проверете правата на images/.');
                 }
                 $fname = new_product_video_filename($ext);
+                while (is_file($destDir . '/' . $fname)) $fname = new_product_video_filename($ext);
             } elseif ($subdir) {
                 $fname = $useBunny
                     ? bunny_next_image_filename($storageDir, $ext)
@@ -435,9 +462,14 @@ switch ($action) {
 
             $relPath = $prefix . $fname;
             $destFile = $destDir . '/' . $fname;
-            $ok = $useBunny
-                ? bunny_upload($relPath, $tmps[$i])
-                : move_uploaded_file($tmps[$i], $destFile);
+            if ($useBunny) {
+                $ok = bunny_upload($relPath, $tmps[$i]);
+            } elseif ($detected) {
+                /* снимка: намаляване на огромни файлове + премахване на EXIF/GPS */
+                $ok = media_save_image($tmps[$i], $destFile, $detected, 3000);
+            } else {
+                $ok = move_uploaded_file($tmps[$i], $destFile);
+            }
             if ($ok) {
                 if (!$useBunny && is_file($destFile) && (int)filesize($destFile) <= 0) {
                     @unlink($destFile);
@@ -476,6 +508,80 @@ switch ($action) {
         if ($method !== 'POST') json_error('POST only');
         write_reservations([]);
         json_response(['ok' => true, 'cleared' => true]);
+    }
+
+    /* ---------------------- ИЗОБРАЖЕНИЯ НА САЙТА (лого, банери, секции) ---------------------- */
+    case 'media_get': {
+        json_response([
+            'ok'      => true,
+            'groups'  => media_registry()['groups'],
+            'slots'   => array_values(media_all_states()),
+            'gd'      => extension_loaded('gd'),
+            'storage' => media_storage_label(),
+        ]);
+    }
+
+    case 'media_upload': {
+        if ($method !== 'POST') json_error('POST only');
+        $key = (string)($_GET['slot'] ?? '');
+        $def = media_slot_def($key);
+        if (!$def) json_error('Непознато място за изображение.');
+
+        $f = $_FILES['file'] ?? null;
+        if (!$f || is_array($f['name'])) json_error('Няма избран файл.');
+        if ((int)$f['error'] !== UPLOAD_ERR_OK) json_error(upload_error_message($f['error']));
+        if ((int)$f['size'] > max_upload_bytes_for('image')) json_error('Файлът е твърде голям.');
+        $detected = media_detect_image($f['tmp_name']);
+        if (!$detected) json_error('Файлът не е валидна снимка. Разрешени: PNG, JPG, WEBP, GIF.');
+
+        $dir = media_site_dir_path();
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) json_error('Папката images/site не може да се създаде — проверете правата на images/.');
+        if (!is_writable($dir)) json_error('Папката images/site не може да се записва — проверете правата на сървъра.');
+
+        $fname = media_slot_filename($key, $detected['ext']);
+        $dest = $dir . '/' . $fname;
+        $maxSide = (int)($def['max_side'] ?? 2400);
+        if (!media_save_image($f['tmp_name'], $dest, $detected, $maxSide)) json_error('Записването на снимката неуспешно.');
+        $rel = 'images/site/' . $fname;
+
+        if (bunny_storage_enabled() && function_exists('curl_init') && !bunny_upload($rel, $dest)) {
+            @unlink($dest);
+            json_error('Качването в CDN неуспешно — проверете BUNNY_STORAGE_KEY.');
+        }
+
+        $ovAll = media_overrides();
+        $cur = is_array($ovAll[$key] ?? null) ? $ovAll[$key] : [];
+        if (!empty($cur['path'])) media_delete_custom($cur['path']);
+        $cur['path'] = $rel;
+        $ovAll[$key] = $cur;
+        media_write_overrides($ovAll);
+
+        json_response(['ok' => true, 'slot' => media_all_states()[$key]]);
+    }
+
+    case 'media_alt': {
+        if ($method !== 'POST') json_error('POST only');
+        $b = read_body();
+        $key = (string)($b['slot'] ?? '');
+        $def = media_slot_def($key);
+        if (!$def || empty($def['alt'])) json_error('Това място няма описание на снимката.');
+        $ovAll = media_overrides();
+        $cur = is_array($ovAll[$key] ?? null) ? $ovAll[$key] : [];
+        $cur['alt'] = mb_substr(trim(strip_tags((string)($b['alt'] ?? ''))), 0, 200);
+        $ovAll[$key] = $cur;
+        media_write_overrides($ovAll);
+        json_response(['ok' => true, 'slot' => media_all_states()[$key]]);
+    }
+
+    case 'media_reset': {
+        if ($method !== 'POST') json_error('POST only');
+        $key = (string)(read_body()['slot'] ?? '');
+        if (!media_slot_def($key)) json_error('Непознато място за изображение.');
+        $ovAll = media_overrides();
+        if (!empty($ovAll[$key]['path'])) media_delete_custom($ovAll[$key]['path']);
+        unset($ovAll[$key]);
+        media_write_overrides($ovAll);
+        json_response(['ok' => true, 'slot' => media_all_states()[$key]]);
     }
 
     case 'delete_asset': {
